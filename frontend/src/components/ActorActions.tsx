@@ -4,10 +4,8 @@ import {
   Loader2,
   Moon,
   MoreHorizontal,
-  Pause,
   Play,
   Trash2,
-  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -32,17 +30,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-type ActorAction = "resume" | "resume-boot" | "suspend" | "pause" | "delete"
+type ActorAction = "resume" | "suspend" | "delete"
 
 const actionLabels: Record<ActorAction, string> = {
   resume: "Resume",
-  "resume-boot": "Resume (cold boot)",
   suspend: "Suspend",
-  pause: "Pause",
   delete: "Delete",
 }
 
-const resumableStatuses: ActorStatus[] = ["SUSPENDED", "PAUSED", "CRASHED"]
+const resumableStatuses: ActorStatus[] = ["SUSPENDED"]
 
 export function ActorActions({
   actor,
@@ -61,12 +57,8 @@ export function ActorActions({
       switch (action) {
         case "resume":
           return api.resumeActor(actor.atespace, actor.name, false)
-        case "resume-boot":
-          return api.resumeActor(actor.atespace, actor.name, true)
         case "suspend":
           return api.suspendActor(actor.atespace, actor.name)
-        case "pause":
-          return api.pauseActor(actor.atespace, actor.name)
         case "delete":
           return api.deleteActor(actor.atespace, actor.name)
       }
@@ -93,7 +85,7 @@ export function ActorActions({
   })
 
   const canResume = resumableStatuses.includes(actor.status)
-  const canSuspendOrPause = actor.status === "RUNNING"
+  const canSuspend = actor.status === "RUNNING"
   const pendingAction = mutation.isPending ? mutation.variables : null
 
   const deleteDialog = (
@@ -103,8 +95,7 @@ export function ActorActions({
           <AlertDialogTitle>Delete actor {actor.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             This permanently deletes the actor from atespace &quot;
-            {actor.atespace}&quot;. Only suspended actors can be deleted — the
-            server rejects the request otherwise.
+            {actor.atespace}&quot;.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -131,9 +122,7 @@ export function ActorActions({
       enabled: boolean
     }[] = [
       { action: "resume", icon: Play, enabled: canResume },
-      { action: "resume-boot", icon: Zap, enabled: canResume },
-      { action: "suspend", icon: Moon, enabled: canSuspendOrPause },
-      { action: "pause", icon: Pause, enabled: canSuspendOrPause },
+      { action: "suspend", icon: Moon, enabled: canSuspend },
     ]
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -188,25 +177,11 @@ export function ActorActions({
             Resume
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={!canResume || mutation.isPending}
-            onSelect={() => mutation.mutate("resume-boot")}
-          >
-            <Zap />
-            Resume (cold boot)
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canSuspendOrPause || mutation.isPending}
+            disabled={!canSuspend || mutation.isPending}
             onSelect={() => mutation.mutate("suspend")}
           >
             <Moon />
             Suspend
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canSuspendOrPause || mutation.isPending}
-            onSelect={() => mutation.mutate("pause")}
-          >
-            <Pause />
-            Pause
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

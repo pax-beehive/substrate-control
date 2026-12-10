@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -66,17 +67,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/actors/{atespace}/{name}/suspend", s.handleSuspendActor)
 	mux.HandleFunc("POST /api/actors/{atespace}/{name}/pause", s.handlePauseActor)
 	mux.HandleFunc("POST /api/actors/{atespace}/{name}/resume", s.handleResumeActor)
-	mux.HandleFunc("POST /api/actors/{atespace}/{name}/proxy", s.handleProxyActor)
 
 	mux.HandleFunc("GET /api/workers", s.handleListWorkers)
 
 	mux.HandleFunc("GET /api/actortemplates", s.handleListActorTemplates)
-	mux.HandleFunc("POST /api/actortemplates", func(w http.ResponseWriter, r *http.Request) {
-		s.handleCreateK8sObject(w, r, kube.ActorTemplatesGVR, "ActorTemplate")
-	})
-	mux.HandleFunc("DELETE /api/actortemplates/{namespace}/{name}", func(w http.ResponseWriter, r *http.Request) {
-		s.handleDeleteK8sObject(w, r, kube.ActorTemplatesGVR)
-	})
 	mux.HandleFunc("GET /api/workerpools", s.handleListWorkerPools)
 	mux.HandleFunc("POST /api/workerpools", func(w http.ResponseWriter, r *http.Request) {
 		s.handleCreateK8sObject(w, r, kube.WorkerPoolsGVR, "WorkerPool")
@@ -349,9 +343,14 @@ func (s *Server) handleListWorkers(w http.ResponseWriter, r *http.Request) {
 		writeGRPCError(w, err)
 		return
 	}
+	actors, err := s.sub.ListActors(r.Context(), "")
+	if err != nil {
+		writeGRPCError(w, err)
+		return
+	}
 	out := make([]workerJSON, 0, len(workers))
 	for _, wk := range workers {
-		out = append(out, workerToJSON(wk))
+		out = append(out, workerToJSON(wk, actors))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"workers": out})
 }
@@ -359,10 +358,29 @@ func (s *Server) handleListWorkers(w http.ResponseWriter, r *http.Request) {
 // Kubernetes CRDs.
 
 func (s *Server) handleListActorTemplates(w http.ResponseWriter, r *http.Request) {
-	s.listKube(w, r, func(ctx context.Context) ([]k8sObjectJSON, error) {
-		items, err := s.kube.ListActorTemplates(ctx)
-		return flattenUnstructured(items, err)
-	})
+	templates, err := s.sub.ListActorTemplates(r.Context())
+	if err != nil {
+		writeGRPCError(w, err)
+		return
+	}
+	out := make([]k8sObjectJSON, 0, len(templates))
+	for _, template := range templates {
+		raw, err := protojson.Marshal(template)
+		if err != nil {
+			writeError(w, 500, "could not encode template")
+			return
+		}
+		var spec map[string]any
+		if err := json.Unmarshal(raw, &spec); err != nil {
+			writeError(w, 500, "could not decode template")
+			return
+		}
+		delete(spec, "metadata")
+		delete(spec, "status")
+		md := template.GetMetadata()
+		out = append(out, k8sObjectJSON{Namespace: md.GetAtespace(), Name: md.GetName(), UID: md.GetUid(), CreationTimestamp: formatTime(md.GetCreateTime()), Spec: spec})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
 func (s *Server) handleListWorkerPools(w http.ResponseWriter, r *http.Request) {

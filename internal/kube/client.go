@@ -16,8 +16,8 @@ import (
 var (
 	// ActorTemplatesGVR is actortemplates.ate.dev/v1alpha1 (namespaced).
 	ActorTemplatesGVR = schema.GroupVersionResource{Group: "ate.dev", Version: "v1alpha1", Resource: "actortemplates"}
-	// WorkerPoolsGVR is workerpools.ate.dev/v1alpha1 (namespaced).
-	WorkerPoolsGVR  = schema.GroupVersionResource{Group: "ate.dev", Version: "v1alpha1", Resource: "workerpools"}
+	// WorkerPoolsGVR is workerpools.ate.dev/v1 (namespaced).
+	WorkerPoolsGVR  = schema.GroupVersionResource{Group: "ate.dev", Version: "v1", Resource: "workerpools"}
 	secretsGVR      = schema.GroupVersionResource{Group: "", Version: "v1", Resource: "secrets"}
 	nodesGVR        = schema.GroupVersionResource{Group: "", Version: "v1", Resource: "nodes"}
 	metricsNodesGVR = schema.GroupVersionResource{Group: "metrics.k8s.io", Version: "v1beta1", Resource: "nodes"}

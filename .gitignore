@@ -11,3 +11,6 @@ node_modules/
 
 # Secrets — CA 私钥只保留在本地，不入库（公开仓库）
 hack/servicedns-ca/ca.key
+
+# Locally downloaded toolchains
+.tools/

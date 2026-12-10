@@ -4,6 +4,19 @@ A web console for [Agent Substrate](https://github.com/agent-substrate/substrate
 
 [中文文档](docs/zh-CN/README.md)
 
+## Agent Substrate v1.0.1
+
+This fork uses the v1.0.1 Control API. Actor templates are listed through gRPC, and WorkerPools are read from `ate.dev/v1`. This version of the console supports Actor resume and suspend. Template editing and the HTTP task panel are unavailable in this build.
+
+For a local preview, set `KUBECONFIG` to your cluster configuration and run:
+
+```sh
+(cd frontend && npm ci && npm run build)
+make build
+LISTEN_ADDR=127.0.0.1:18080 SUBSTRATE_SA=ate-client \
+  SUBSTRATE_ROUTER_ADDR=http://127.0.0.1:1 LITELLM_URL=http://127.0.0.1:1 ./bin/server
+```
+
 ## Screenshots
 
 | Actors | Actor detail + Task panel |

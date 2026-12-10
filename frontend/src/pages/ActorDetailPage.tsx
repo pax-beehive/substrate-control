@@ -6,7 +6,6 @@ import { ArrowLeft } from "lucide-react"
 import * as api from "@/lib/api"
 import { formatDateTime } from "@/lib/format"
 import { ActorActions } from "@/components/ActorActions"
-import { ActorTaskPanel } from "@/components/ActorTaskPanel"
 import { StatusBadge } from "@/components/StatusBadge"
 import { ErrorState, TableSkeleton } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -196,7 +195,6 @@ export default function ActorDetailPage() {
         </CardContent>
       </Card>
 
-      <ActorTaskPanel actor={actor} />
     </>
   )
 }
