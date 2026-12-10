@@ -215,8 +215,8 @@ func atespaceToJSON(a *pb.Atespace) atespaceJSON {
 }
 
 // statusToString maps e.g. STATUS_RUNNING -> "RUNNING".
-func statusToString(s pb.Actor_Status) string {
-	return strings.TrimPrefix(s.String(), "STATUS_")
+func statusToString(s pb.ActorState) string {
+	return strings.TrimPrefix(s.String(), "ACTOR_STATE_")
 }
 
 func selectorToJSON(s *pb.Selector) *selectorJSON {
@@ -244,81 +244,69 @@ func newActor(req createActorRequest) *pb.Actor {
 			Atespace: req.Atespace,
 			Name:     req.Name,
 		},
-		ActorTemplateNamespace: req.ActorTemplateNamespace,
-		ActorTemplateName:      req.ActorTemplateName,
-		WorkerSelector:         selectorFromJSON(req.WorkerSelector),
+		ActorTemplate:  &pb.ObjectRef{Atespace: req.ActorTemplateNamespace, Name: req.ActorTemplateName},
+		WorkerSelector: selectorFromJSON(req.WorkerSelector),
 	}
 }
 
-func snapshotInfoToJSON(si *pb.SnapshotInfo) *snapshotInfoJSON {
-	if si == nil {
+func snapshotInfoToJSON(snapshots []*pb.Snapshot) *snapshotInfoJSON {
+	var latest *pb.Snapshot
+	for _, snapshot := range snapshots {
+		if snapshot.GetDurableSnapshot().GetState() == pb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED && snapshot.GetGeneration() > latest.GetGeneration() {
+			latest = snapshot
+		}
+	}
+	if latest == nil {
 		return nil
 	}
-	switch d := si.GetData().(type) {
-	case *pb.SnapshotInfo_External:
-		return &snapshotInfoJSON{
-			Type:              "external",
-			SnapshotURIPrefix: d.External.GetSnapshotUriPrefix(),
-		}
-	case *pb.SnapshotInfo_Local:
-		return &snapshotInfoJSON{
-			Type:                  "local",
-			SnapshotPrefix:        d.Local.GetSnapshotPrefix(),
-			NodeVMsWithLocalSnaps: d.Local.GetNodeVmsWithLocalSnapshots(),
-		}
-	default:
-		return nil
+	return &snapshotInfoJSON{Type: "external", SnapshotURIPrefix: latest.GetDurableSnapshot().GetObject().GetSnapshotUri()}
+}
+
+func firstIP(ips []string) string {
+	if len(ips) == 0 {
+		return ""
 	}
+	return ips[0]
 }
 
 func actorToJSON(a *pb.Actor) actorJSON {
 	md := a.GetMetadata()
+	state := a.GetStatus()
+	assignment := state.GetWorkerAssignment()
 	return actorJSON{
-		Atespace:               md.GetAtespace(),
-		Name:                   md.GetName(),
-		UID:                    md.GetUid(),
-		Version:                md.GetVersion(),
-		CreateTime:             formatTime(md.GetCreateTime()),
-		UpdateTime:             formatTime(md.GetUpdateTime()),
-		ActorTemplateNamespace: a.GetActorTemplateNamespace(),
-		ActorTemplateName:      a.GetActorTemplateName(),
-		Status:                 statusToString(a.GetStatus()),
-		AteomPodNamespace:      a.GetAteomPodNamespace(),
-		AteomPodName:           a.GetAteomPodName(),
-		AteomPodIP:             a.GetAteomPodIp(),
-		WorkerPoolName:         a.GetWorkerPoolName(),
-		WorkerSelector:         selectorToJSON(a.GetWorkerSelector()),
-		SnapshotInfo:           snapshotInfoToJSON(a.GetLatestSnapshotInfo()),
+		Atespace: md.GetAtespace(), Name: md.GetName(), UID: md.GetUid(), Version: md.GetVersion(),
+		CreateTime: formatTime(md.GetCreateTime()), UpdateTime: formatTime(md.GetUpdateTime()),
+		ActorTemplateNamespace: a.GetActorTemplate().GetAtespace(), ActorTemplateName: a.GetActorTemplate().GetName(),
+		Status: statusToString(state.GetState()), AteomPodNamespace: assignment.GetWorkerNamespace(),
+		AteomPodName: assignment.GetWorkerPod(), AteomPodIP: firstIP(assignment.GetWorkerPodIps()),
+		WorkerPoolName: assignment.GetWorkerPool(), WorkerSelector: selectorToJSON(a.GetWorkerSelector()),
+		SnapshotInfo: snapshotInfoToJSON(state.GetSnapshots()),
 	}
 }
 
-func workerToJSON(w *pb.Worker) workerJSON {
+func workerToJSON(w *pb.Worker, actors []*pb.Actor) workerJSON {
 	labels := w.GetLabels()
 	if labels == nil {
 		labels = map[string]string{}
 	}
+	classes := w.GetStatus().GetSandboxClasses()
 	out := workerJSON{
-		WorkerNamespace: w.GetWorkerNamespace(),
-		WorkerPool:      w.GetWorkerPool(),
-		WorkerPod:       w.GetWorkerPod(),
-		IP:              w.GetIp(),
-		Version:         w.GetVersion(),
-		WorkerPodUID:    w.GetWorkerPodUid(),
-		NodeName:        w.GetNodeName(),
-		SandboxClass:    w.GetSandboxClass(),
-		Labels:          labels,
+		WorkerNamespace: w.GetWorkerNamespace(), WorkerPool: w.GetWorkerPool(), WorkerPod: w.GetWorkerPod(),
+		IP: firstIP(w.GetStatus().GetIps()), Version: w.GetMetadata().GetVersion(), WorkerPodUID: w.GetWorkerPodUid(),
+		NodeName: w.GetNodeName(), Labels: labels,
 	}
-	if as := w.GetAssignment(); as != nil {
-		out.Assignment = &assignmentJSON{
-			Actor: &objectRefJSON{
-				Atespace: as.GetActor().GetAtespace(),
-				Name:     as.GetActor().GetName(),
-			},
-			ActorTemplate: &nsRefJSON{
-				Namespace: as.GetActorTemplate().GetNamespace(),
-				Name:      as.GetActorTemplate().GetName(),
-			},
+	if len(classes) > 0 {
+		out.SandboxClass = classes[0].GetSandboxClass()
+	}
+	for _, actor := range actors {
+		if actor.GetStatus().GetWorkerAssignment().GetWorker().GetName() != w.GetMetadata().GetName() {
+			continue
 		}
+		out.Assignment = &assignmentJSON{
+			Actor:         &objectRefJSON{Atespace: actor.GetMetadata().GetAtespace(), Name: actor.GetMetadata().GetName()},
+			ActorTemplate: &nsRefJSON{Namespace: actor.GetActorTemplate().GetAtespace(), Name: actor.GetActorTemplate().GetName()},
+		}
+		break
 	}
 	return out
 }

@@ -264,7 +264,7 @@ func (s *Server) collectSubstrateMetrics(ctx context.Context) (substrateMetricsJ
 	}
 	out.WorkersTotal = len(workers)
 	for _, wk := range workers {
-		if wk.GetAssignment() != nil {
+		if workerToJSON(wk, actors).Assignment != nil {
 			out.WorkersAssigned++
 		}
 	}
@@ -272,7 +272,7 @@ func (s *Server) collectSubstrateMetrics(ctx context.Context) (substrateMetricsJ
 	for _, a := range actors {
 		// RESUMING/SUSPENDING/PAUSING/PAUSED and UNSPECIFIED all count as
 		// transitioning; only RUNNING/SUSPENDED/CRASHED are terminal buckets.
-		switch statusToString(a.GetStatus()) {
+		switch statusToString(a.GetStatus().GetState()) {
 		case "RUNNING":
 			out.ActorsRunning++
 		case "SUSPENDED":
@@ -288,7 +288,7 @@ func (s *Server) collectSubstrateMetrics(ctx context.Context) (substrateMetricsJ
 		if pools, err := s.kube.ListWorkerPools(ctx); err == nil {
 			out.Pools = len(pools)
 		}
-		if templates, err := s.kube.ListActorTemplates(ctx); err == nil {
+		if templates, err := s.sub.ListActorTemplates(ctx); err == nil {
 			out.Templates = len(templates)
 		}
 	}

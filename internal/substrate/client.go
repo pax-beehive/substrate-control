@@ -5,6 +5,8 @@ package substrate
 import (
 	"context"
 	"crypto/tls"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -58,7 +60,7 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // Ping verifies connectivity with a lightweight single-page ListAtespaces.
 func (c *Client) Ping(ctx context.Context) error {
-	_, err := c.ctrl.ListAtespaces(ctx, &pb.ListAtespacesRequest{PageSize: 1})
+	_, err := c.ctrl.ListAtespaces(ctx, &pb.ListAtespacesRequest{Options: &pb.ListOptions{PageSize: 1}})
 	return err
 }
 
@@ -89,7 +91,7 @@ func (c *Client) ListAtespaces(ctx context.Context) ([]*pb.Atespace, error) {
 		if resp.GetNextPageToken() == "" {
 			return out, nil
 		}
-		req.PageToken = resp.GetNextPageToken()
+		req.Options = &pb.ListOptions{PageToken: resp.GetNextPageToken()}
 	}
 }
 
@@ -106,14 +108,12 @@ func (c *Client) CreateActor(ctx context.Context, actor *pb.Actor) (*pb.Actor, e
 }
 
 func (c *Client) UpdateActor(ctx context.Context, atespace, name string, sel *pb.Selector) (*pb.Actor, error) {
-	resp, err := c.ctrl.UpdateActor(ctx, &pb.UpdateActorRequest{
-		Actor:          &pb.ObjectRef{Atespace: atespace, Name: name},
-		WorkerSelector: sel,
-	})
+	actor, err := c.GetActor(ctx, atespace, name)
 	if err != nil {
 		return nil, err
 	}
-	return resp.GetActor(), nil
+	actor.WorkerSelector = sel
+	return c.ctrl.UpdateActor(ctx, &pb.UpdateActorRequest{Actor: actor})
 }
 
 func (c *Client) SuspendActor(ctx context.Context, atespace, name string) (*pb.Actor, error) {
@@ -127,19 +127,15 @@ func (c *Client) SuspendActor(ctx context.Context, atespace, name string) (*pb.A
 }
 
 func (c *Client) PauseActor(ctx context.Context, atespace, name string) (*pb.Actor, error) {
-	resp, err := c.ctrl.PauseActor(ctx, &pb.PauseActorRequest{
-		Actor: &pb.ObjectRef{Atespace: atespace, Name: name},
-	})
-	if err != nil {
-		return nil, err
-	}
-	return resp.GetActor(), nil
+	return nil, status.Error(codes.Unimplemented, "Substrate v1.0.1 uses Suspend and Resume")
 }
 
 func (c *Client) ResumeActor(ctx context.Context, atespace, name string, boot bool) (*pb.Actor, error) {
+	if boot {
+		return nil, status.Error(codes.Unimplemented, "Substrate v1.0.1 does not support a cold-boot override")
+	}
 	resp, err := c.ctrl.ResumeActor(ctx, &pb.ResumeActorRequest{
 		Actor: &pb.ObjectRef{Atespace: atespace, Name: name},
-		Boot:  boot,
 	})
 	if err != nil {
 		return nil, err
@@ -167,7 +163,7 @@ func (c *Client) ListActors(ctx context.Context, atespace string) ([]*pb.Actor, 
 		if resp.GetNextPageToken() == "" {
 			return out, nil
 		}
-		req.PageToken = resp.GetNextPageToken()
+		req.Options = &pb.ListOptions{PageToken: resp.GetNextPageToken()}
 	}
 }
 
@@ -186,6 +182,22 @@ func (c *Client) ListWorkers(ctx context.Context) ([]*pb.Worker, error) {
 		if resp.GetNextPageToken() == "" {
 			return out, nil
 		}
-		req.PageToken = resp.GetNextPageToken()
+		req.Options = &pb.ListOptions{PageToken: resp.GetNextPageToken()}
+	}
+}
+
+func (c *Client) ListActorTemplates(ctx context.Context) ([]*pb.ActorTemplate, error) {
+	var templates []*pb.ActorTemplate
+	req := &pb.ListActorTemplatesRequest{}
+	for {
+		resp, err := c.ctrl.ListActorTemplates(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		templates = append(templates, resp.GetActorTemplates()...)
+		if resp.GetNextPageToken() == "" {
+			return templates, nil
+		}
+		req.Options = &pb.ListOptions{PageToken: resp.GetNextPageToken()}
 	}
 }
